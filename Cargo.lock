@@ -3,5 +3,13 @@
 version = 4
 
 [[package]]
-name = "app"
+name = "device-identity"
 version = "0.0.0"
+dependencies = [
+ "usp",
+]
+
+[[package]]
+name = "usp"
+version = "0.2.0"
+source = "git+https://github.com/cpecontainers/usp?tag=v0.2.0#c97c632e8fe395d0f38b467bb1c87bdf034820f2"

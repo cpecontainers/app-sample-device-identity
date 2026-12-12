@@ -1,0 +1,41 @@
+# Where device-identity has been run, one record per firmware build.
+# The cpecontainers catalogue reads this file from the default branch.
+apiVersion: cpecontainers.io/v1alpha1
+kind: CompatibilityRecords
+records:
+  - appVersion: 0.1.0
+    date: 2026-12-12
+    firmware:
+      name: prplOS
+      version: 5.2.1
+      build: r0+32319-24d86c7a82
+      architecture: x86-64
+      target: emulated
+    executionEnvironment: generic (lxc:5.0.3)
+    evidence:
+      tier: reproduced
+      harness: https://github.com/ispx-limited/cpe-labs
+      procedure: https://github.com/cpecontainers/app-template/blob/main/docs/testing.md
+    result: pass
+    measured:
+      # Resident memory, read to the nearest kilobyte.
+      memoryBytes: 424000
+    checks:
+      - name: install
+        result: pass
+        note: Installed by InstallDU(), with HostObject for the Broker's sockets.
+      - name: hosts-table
+        result: pass
+        note: Read Device.Hosts.Host and the DHCPv4 server's client options through the Broker's agent socket.
+      - name: identify
+        result: pass
+        note: Five simulated home devices (an Android phone, a Windows PC, an iPhone with a private address, a webOS TV, an embedded device sending only a udhcp vendor class) each given the expected category and operating system.
+      - name: usp-broker
+        result: pass
+        note: Registered its object; the gateway's agent served a wildcard Get of the Device table and listed its instances.
+      - name: usp-set
+        result: pass
+        note: A Set of Interval to 10 took effect. 5 was refused with 7012, and a write to a Device row was refused as read only.
+      - name: new-device
+        result: pass
+        note: A device joining later became a new row; the existing rows kept their instance numbers.
