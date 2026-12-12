@@ -39,3 +39,33 @@ records:
       - name: new-device
         result: pass
         note: A device joining later became a new row; the existing rows kept their instance numbers.
+  - appVersion: 0.2.0
+    date: 2026-12-12
+    firmware:
+      name: RDK-B
+      version: 2026Q1
+      build: rdk-generic-broadband-image-armefi64-rdk-broadband-20261210003214
+      architecture: arm64
+      target: emulated
+    executionEnvironment: default (dsm, Dobby)
+    evidence:
+      tier: reproduced
+      harness: https://github.com/ispx-limited/cpe-labs
+      procedure: https://github.com/cpecontainers/app-template/blob/main/docs/testing.md
+    result: partial
+    measured:
+      # Resident memory, read to the nearest kilobyte.
+      memoryBytes: 356000
+    checks:
+      - name: install
+        result: pass
+        note: Installed by InstallDU() from a bundle made by rdkb/bundle.sh.
+      - name: hosts-table
+        result: pass
+        note: Read Device.Hosts and the DHCPv4 server through the Broker's agent socket, with no error. The harness has no device on the LAN, so both were empty.
+      - name: usp-broker
+        result: pass
+        note: Registered its object; the gateway's agent served a Get, with DeviceNumberOfEntries 0.
+      - name: uninstall
+        result: pass
+        note: The process stopped and the object left the gateway's data model.
