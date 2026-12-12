@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/cpecontainers/app-sample-device-identity/compare/v0.1.0...v0.2.0) (2026-12-12)
+
+
+### Added
+
+* every release carries RDK-B bundles for arm64 and armv7 ([#3](https://github.com/cpecontainers/app-sample-device-identity/issues/3)) ([d9e87a1](https://github.com/cpecontainers/app-sample-device-identity/commit/d9e87a146f8ff7b05866f5646c97e272838000b6))
+
 ## 0.1.0 (2026-12-12)
 
 
