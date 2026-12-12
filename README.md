@@ -1,143 +1,191 @@
-# app-template
+# app-sample-device-identity
 
-A starting point for an app that runs on a broadband gateway.
+A sample app from [cpecontainers](https://github.com/cpecontainers): a USP
+Service that works out what each device in the home is and publishes the
+answer in the gateway's data model.
 
-It holds everything around the app and almost no app: a static build
-for three architectures, an image that contains only the binary, a size
-budget that CI enforces, signed releases, a manifest, and a procedure
-for proving an install on real gateway firmware. The code is a
-heartbeat of about a hundred lines, there so that all of that can be
-seen working before the first line of a real app is written.
+Plenty of apps need to know what a device is. Parental controls want the
+children's phones, a security app wants the cameras, a support tool
+wants to say "the TV" and not a MAC address. Each one working it out for
+itself costs memory the gateway does not have, and they disagree. This
+app does it once, for all of them.
 
-[app-sample-probe](https://github.com/cpecontainers/app-sample-probe) is an app built from
-this template.
+It reads nothing the gateway does not already keep. Every interval it
+asks the gateway's USP Broker for the host table and for the DHCP
+options each device sent when it joined, and from the host name, the
+vendor class and the MAC address it works out a category, an operating
+system and a confidence. Each answer carries the evidence it came from.
+It sees no traffic and sends nothing anywhere.
 
-## The space an app gets
+It is built from the
+[cpecontainers app template](https://github.com/cpecontainers/app-template),
+on the [usp](https://github.com/cpecontainers/usp) library.
 
-A gateway is a networking appliance with a little room left over. Plan
-for an app container of about 16 MB of memory and a few megabytes of
-disk for everything in it; some gateways give no more. The gateway's
-total memory is not the number that matters.
+## The object
 
-The heartbeat, measured, is the floor an app starts from:
+`Device.X_CPECONTAINERS-IO_DeviceIdentity.`
 
-| | |
-|---|---|
-| Binary, armv7 | 364 KB |
-| Binary, aarch64 | 351 KB |
-| Binary, x86_64 and the image | 380 KB |
-| Resident memory, running on prplOS 5.2.1 | 344 KB |
-| Processes and threads | 1 |
-| Writes to storage | none |
+| Parameter | Type | Access | |
+|---|---|---|---|
+| `Interval` | unsignedInt | read and write | Seconds between readings, 10 to 3600. Default 60 |
+| `DeviceNumberOfEntries` | unsignedInt | read | Rows in `Device` |
 
-Three choices keep an app near it:
+`Device.X_CPECONTAINERS-IO_DeviceIdentity.Device.{i}.` has one row per
+device the gateway knows, keyed by `PhysAddress`. All read only.
 
-- **One static binary in an empty image.** No shell, no libc, no base
-  layer. What the image holds is what the gateway stores and loads.
-- **No TLS library.** One is about a megabyte. The heartbeat reports
-  over plain HTTP; add TLS when the app needs it and state what it
-  cost.
-- **Bounded everything.** A fixed number of sockets and buffers, totals
-  and not samples, nothing kept that grows.
+| Parameter | Type | |
+|---|---|---|
+| `PhysAddress` | string | MAC address |
+| `IPAddress` | string | From the host table |
+| `HostName` | string | As the gateway recorded it |
+| `VendorClass` | string | DHCP option 60, if the device sent one |
+| `Fingerprint` | string | DHCP option 55, the options the device asked for, as `1,3,6,15` |
+| `PrivateAddress` | boolean | The MAC address is locally administered: made up by the device |
+| `Active` | boolean | From the host table |
+| `Category` | string | Phone, Tablet, Computer, TV, Streaming device, Smart speaker, Games console, Printer, Connected device or Unknown |
+| `OperatingSystem` | string | Android 14, iOS, Windows, webOS and so on, or Unknown |
+| `Confidence` | string | High, Medium, Low or None |
+| `Evidence` | string | What the answer came from, as `host name iPhone, a private MAC address` |
 
-## Run it
+| Event | Arguments | |
+|---|---|---|
+| `Identified!` | `PhysAddress`, `Category`, `OperatingSystem`, `Confidence` | Sent the first time a device is seen |
 
-```bash
-cargo run -- --once
-APP_INTERVAL_SECONDS=5 APP_COLLECTOR_URL=http://collector.example/reports cargo run
+A device keeps its instance number while the gateway knows it, and a
+number is not used twice, so `Device.3.` stays the same device between
+readings.
+
+## How a device is identified
+
+Two signals count as strong: a host name that matches a rule, and a
+vendor class that names an operating system (`android-dhcp-14`,
+`MSFT 5.0`). Both, agreeing, is High. One is Medium. Only weak
+evidence, a vendor class from a generic DHCP client such as
+`udhcp 1.35.0` or a private MAC address, is Low. Nothing at all is
+None.
+
+The rules are two tables at the top of `src/identify.rs`, read top to
+bottom. A rule is one line, and a new one is the most useful
+contribution this repository can take.
+
+The fingerprint is published but no rule reads it yet. It is the field
+DHCP fingerprint databases key on, and it is there for a Controller or
+another app that has one.
+
+## Use it from a Controller
+
+```
+Get           Device.X_CPECONTAINERS-IO_DeviceIdentity.Device.*.Category
+GetInstances  Device.X_CPECONTAINERS-IO_DeviceIdentity.Device.
+Set           Device.X_CPECONTAINERS-IO_DeviceIdentity.Interval = 300
+Add           Device.LocalAgent.Subscription.
+                NotifType = Event
+                ReferenceList = Device.X_CPECONTAINERS-IO_DeviceIdentity.Identified!
+                Enable = true
 ```
 
-Settings are environment variables, because that is the one channel
-every software module runtime gives an app at install.
+Another app on the gateway reads the same paths through the Broker's
+agent socket, the way this app reads the host table.
+
+Each newly identified device is also printed to stdout as one line:
+
+```json
+{"app":"device-identity","version":"0.1.0","identified":"02:00:00:00:00:10","category":"Phone","os":"Android 14","confidence":"High","evidence":["host name Pixel-8","vendor class android-dhcp-14","a private MAC address"]}
+```
+
+## Settings
 
 | Variable | Sets | Default |
 |---|---|---|
-| `APP_INTERVAL_SECONDS` | Time between heartbeats | 60 |
-| `APP_COLLECTOR_URL` | `http://` URL each heartbeat is posted to | none |
+| `DEVICE_IDENTITY_INTERVAL_SECONDS` | `Interval` at start | 60 |
+| `DEVICE_IDENTITY_CLIENT_SOCKET` | The Broker's socket for clients, to read the host table | `/var/run/usp/broker_agent_path`, then `/run/usp/broker_agent_path` |
+| `DEVICE_IDENTITY_SERVICE_SOCKET` | The Broker's socket for Services, to publish | `/var/run/usp/broker_controller_path`, then `/run/usp/broker_controller_path` |
 
-Each heartbeat is one line on stdout and, with a collector, one POST:
+`Interval` set over USP is not kept across a restart.
 
-```json
-{"app":"app","version":"0.0.0","time":1796938963,"count":1}
+## Install
+
+The app needs the Broker's sockets inside its container and nothing
+else: no network. On prplOS:
+
+```
+Device.SoftwareModules.InstallDU(
+  URL="docker://ghcr.io/cpecontainers/app-sample-device-identity:<version>-amd64",
+  UUID="<a version 5 UUID>",
+  ExecutionEnvRef="generic",
+  HostObject=[{Source="/var/run/usp", Destination="/run/usp", Options="type=mount,bind,create=dir"}])
 ```
 
-On a gateway stdout usually goes nowhere, so the POST is the only sign
-of life anyone outside can see. An app needs one.
+The tag names the gateway's architecture: prplOS 5.2.1 cannot pull a
+multi-architecture image.
 
-## Start an app from it
+The client socket matters. On prplOS 5.2.1 it is not authenticated: a
+process that can reach it can read and change the whole data model. An
+operator who installs this app is trusting it with that, and can check
+what it asks for in `src/gateway.rs`: the host table and the DHCP
+server's clients, nothing else, and no writes.
 
-Use this repository as a template, then:
+## Footprint
 
-1. Rename `app`: the package in `Cargo.toml`, the binary in
-   `Dockerfile` and `.github/workflows/release-please.yml`, and the
-   name in `app.yaml`.
-2. Replace `src/main.rs` with the app. `src/report.rs`, the HTTP POST,
-   is worth keeping. Keep the settings in the environment, and report
-   what the container could not do instead of failing quietly.
-3. Set the app's size budget in `app.yaml` and
-   `.github/workflows/ci.yml`. Raise it deliberately, with the reason.
-4. Run the procedure in [docs/testing.md](docs/testing.md) and keep
-   what it showed.
+| | |
+|---|---|
+| Binary, armv7 | 421 KB |
+| Binary, aarch64 | 411 KB |
+| Binary, x86_64 and the image | 454 KB |
+| Resident memory, running on prplOS 5.2.1 | 424 KB |
+| Threads | 2: the reader and the Broker connection |
+| Writes to storage | none |
 
-Name the repository for what it is. In the cpecontainers organisation a
-sample app is `app-sample-<name>` and a maintained app is
-`app-<name>`; `app-template` is this repository and no app takes that
-name. The image is published under the repository's name, so the two
-never differ. Repositories elsewhere are named as their owners like.
+At most 256 devices are kept, and each value read from the gateway is
+cut to 64 bytes. CI fails a binary over 1 MB.
 
-`app.yaml` says what the app is, what it ships and what it needs from a
-gateway. List what it needs under `spec.requires`, by the names in the
-index's [features.yaml](https://github.com/cpecontainers/index/blob/main/features.yaml),
-each as required or optional, with what the app does without it. The
-catalogue shows each with its description, and
-[cpecontainers.io/features](https://cpecontainers.io/features/) lists
-them all with how a gateway provides each. A need no name covers is
-added there by pull request, not invented in one app.
+## Where it has run
 
-[docs/gateways.md](docs/gateways.md) is what a gateway gives an app and
-what it withholds without saying so. Read it before the first install:
-on each firmware it describes, a mistake can end with the app reported
-as running and doing nothing.
+`compatibility.yaml` holds the record: prplOS 5.2.1, emulated in the
+[cpe-labs](https://github.com/ispx-limited/cpe-labs) prplOS harness,
+with five home devices simulated on its LAN by DHCP clients sending
+different host names, vendor classes and MAC addresses. Each was given
+the expected category and operating system, a sixth joining later
+became a new row, and the gateway's agent served the table to Get and
+GetInstances.
+
+## Build
+
+```bash
+cargo run -- --once                         # one reading to stdout, no Service
+docker build --target binaries -o out .     # static binaries per architecture
+```
 
 ## Releases
 
-Merging the Release PR tags the version and publishes, from the release
-workflow: static binaries for armv7, aarch64 and x86_64 with
-`SHA256SUMS` and a build provenance attestation each, and an image for
-the same three architectures at `ghcr.io/<owner>/<repo>:<version>`,
-signed with cosign's keyless signing. `image.txt` on the release gives
-the image by digest. Each architecture's image is also tagged by
-itself, `<version>-amd64`, `<version>-arm64` and `<version>-armv7`, for
-gateways whose puller cannot read a multi-architecture image;
-`images-by-architecture.txt` lists them.
+Each release publishes static binaries for armv7, aarch64 and x86_64
+with `SHA256SUMS` and a build provenance attestation each, and an image
+for the same architectures at
+`ghcr.io/cpecontainers/app-sample-device-identity:<version>`, signed
+with cosign's keyless signing. `image.txt` on the release gives the
+image by digest.
 
 Each architecture's image is also tagged by itself, `<version>-amd64`,
-`<version>-arm64` and `<version>-armv7`, for gateways whose puller
-cannot read a multi-architecture image. `images-by-architecture.txt` on
-the release lists them by digest, and each is signed.
-
-Two settings belong to the repository's owner:
-
-- The Release PR is opened by the workflow. Allow it under Settings,
-  Actions, General, "Allow GitHub Actions to create and approve pull
-  requests", for the organisation and the repository. Without it the
-  release workflow fails on its first run.
-- A new package on `ghcr.io` starts private. Make it public in the
-  package's settings after the first release.
-
-No gateway we know of checks a signature at install. The signatures are
-for whoever serves the package to the gateway to check first.
-
-This repository publishes no releases of its own; its release workflow
-is switched off here and runs in the repositories made from it.
+`<version>-arm64` and `<version>-armv7`. `images-by-architecture.txt`
+on the release lists them by digest, and each is signed.
 
 ## Limitations
 
-- `http://` collectors only, and no credentials.
-- Settings are read at start. Changing one is a reinstall or a restart.
-- The heartbeat has run on prplOS 5.2.1 (x86-64, emulated). The gateway
-  notes also cover OpenWrt and RDK-B, from runs of
-  [app-sample-probe](https://github.com/cpecontainers/app-sample-probe). Nothing here says
-  anything runs on other firmware, or on hardware.
-- No package for RDK-B is built: it takes an OCI bundle tar, not an
-  image.
+- The answers are guesses. A device can call itself anything, and many
+  send no host name at all; prplOS then records one it made up,
+  `PC-ID-` and a UUID, which matches no rule.
+- No rule reads the fingerprint, and the harness could not test one:
+  every simulated device used the same DHCP client and asked for the
+  same options.
+- `Identified!` was not observed on a Controller: the run had no MQTT
+  broker. The same library delivers the usp-metrics sample's event.
+- Not run on OpenWrt: the iopsys stack cpe-labs builds offers a Service
+  socket but no client socket, and the app cannot read the host table
+  without one. Not run on RDK-B, or through a reboot.
+- Nothing is kept across a restart. Instance numbers start again.
+- DHCPv4 only. A device that uses only IPv6 is identified from its host
+  table entry alone.
+- Paths with search expressions are not supported by the library's
+  Service, so a Controller filters rows itself.
+- The data model is described in this README only. There is no BBF data
+  model document for it.

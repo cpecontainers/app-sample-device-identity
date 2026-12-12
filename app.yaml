@@ -3,15 +3,16 @@
 apiVersion: cpecontainers.io/v1alpha1
 kind: Application
 metadata:
-  name: app
-  displayName: App
+  name: device-identity
+  displayName: Device identity
   license: Apache-2.0
-  description: A heartbeat. Replace with one sentence saying what the app does.
+  description: A sample USP Service that works out what each device in the home is, from what the gateway already knows, and publishes it as a table in the gateway's data model.
 spec:
   capability:
     category: example
-    settings: environment
-    output: [stdout-json, http-post]
+    observationPoint: gateway
+    settings: usp
+    output: [usp-parameters, usp-event, stdout-json]
   implementations:
     - execution: container
       language: rust
@@ -27,9 +28,13 @@ spec:
     # Names from features.yaml in github.com/cpecontainers/index.
     # required: the app does nothing useful without it.
     # optional: one feature is unavailable without it, named in "without".
-    - feature: network
+    - feature: usp-broker-agent-socket
+      level: required
+    - feature: hosts-table
+      level: required
+    - feature: usp-broker
       level: optional
-      without: Nothing is delivered to a collector.
-    - feature: wan-egress-http
+      without: Nothing is published. Each newly identified device is printed to stdout only.
+    - feature: dhcp-leases
       level: optional
-      without: Nothing is delivered to a collector.
+      without: No vendor class or fingerprint. Devices are identified by host name and MAC address alone.
