@@ -125,6 +125,32 @@ operator who installs this app is trusting it with that, and can check
 what it asks for in `src/gateway.rs`: the host table and the DHCP
 server's clients, nothing else, and no writes.
 
+### On RDK-B
+
+RDK-B's software module manager fetches a tar of an OCI bundle over
+HTTP, and an install passes the app no settings: they are in the bundle.
+The release's `device-identity-rdkb-arm64.tar` works as it is. To change
+a setting, make a bundle around the released binary with
+[`rdkb/bundle.sh`](rdkb/bundle.sh), which needs `jq`:
+
+```bash
+rdkb/bundle.sh device-identity-aarch64-unknown-linux-musl arm64 device-identity.tar \
+  DEVICE_IDENTITY_INTERVAL_SECONDS=300
+```
+
+Serve it from a host whose name has a dot in it, then:
+
+```
+Device.SoftwareModules.InstallDU(
+  URL="http://<host>/device-identity.tar",
+  UUID="<a UUID>",
+  ExecutionEnvRef="default")
+```
+
+The bundle gives the app a network namespace of its own with nothing in
+it, and binds in the Broker's sockets: it reaches the Broker and nothing
+else.
+
 ## Footprint
 
 | | |
@@ -169,6 +195,11 @@ Each architecture's image is also tagged by itself, `<version>-amd64`,
 `<version>-arm64` and `<version>-armv7`. `images-by-architecture.txt`
 on the release lists them by digest, and each is signed.
 
+Each release also carries `device-identity-rdkb-arm64.tar` and
+`device-identity-rdkb-armv7.tar`, for RDK-B, which pulls no image: OCI
+bundles around the same binaries, in the same `SHA256SUMS` and
+attestations.
+
 ## Limitations
 
 - The answers are guesses. A device can call itself anything, and many
@@ -181,7 +212,11 @@ on the release lists them by digest, and each is signed.
   broker. The same library delivers the usp-metrics sample's event.
 - Not run on OpenWrt: the iopsys stack cpe-labs builds offers a Service
   socket but no client socket, and the app cannot read the host table
-  without one. Not run on RDK-B, or through a reboot.
+  without one. On RDK-B it read the host table and published its object,
+  but the harness puts no device on that gateway's LAN, so it identified
+  none there. Not run through a reboot.
+- The armv7 RDK-B bundle has not been run. The template's has, as a
+  32-bit process on the 64-bit reference image.
 - Nothing is kept across a restart. Instance numbers start again.
 - DHCPv4 only. A device that uses only IPv6 is identified from its host
   table entry alone.
