@@ -157,6 +157,7 @@ else.
 |---|---|
 | Binary, armv7 | 421 KB |
 | Binary, aarch64 | 411 KB |
+| Binary, mips64 | 599 KB |
 | Binary, x86_64 and the image | 454 KB |
 | Resident memory, running on prplOS 5.2.1 | 424 KB |
 | Threads | 2: the reader and the Broker connection |
@@ -184,7 +185,7 @@ docker build --target binaries -o out .     # static binaries per architecture
 
 ## Releases
 
-Each release publishes static binaries for armv7, aarch64 and x86_64
+Each release publishes static binaries for armv7, aarch64, x86_64 and mips64
 with `SHA256SUMS` and a build provenance attestation each, and an image
 for the same architectures at
 `ghcr.io/cpecontainers/app-sample-device-identity:<version>`, signed
@@ -192,7 +193,7 @@ with cosign's keyless signing. `image.txt` on the release gives the
 image by digest.
 
 Each architecture's image is also tagged by itself, `<version>-amd64`,
-`<version>-arm64` and `<version>-armv7`. `images-by-architecture.txt`
+`<version>-arm64`, `<version>-armv7` and `<version>-mips64`. `images-by-architecture.txt`
 on the release lists them by digest, and each is signed.
 
 Each release also carries `device-identity-rdkb-arm64.tar` and
