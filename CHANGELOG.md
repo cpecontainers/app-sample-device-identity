@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/cpecontainers/app-sample-device-identity/compare/v0.2.0...v0.3.0) (2026-12-16)
+
+
+### Added
+
+* a linux/mips64 build, for big-endian Octeon gateways ([#5](https://github.com/cpecontainers/app-sample-device-identity/issues/5)) ([1add465](https://github.com/cpecontainers/app-sample-device-identity/commit/1add465583557869d42b583221aa30330fea15d4))
+
 ## [0.2.0](https://github.com/cpecontainers/app-sample-device-identity/compare/v0.1.0...v0.2.0) (2026-12-12)
 
 
