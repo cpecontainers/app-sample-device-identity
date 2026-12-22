@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/cpecontainers/app-sample-device-identity/compare/v0.3.0...v0.3.1) (2026-12-22)
+
+
+### Fixed
+
+* stop when the gateway stops the app, on every runtime ([#7](https://github.com/cpecontainers/app-sample-device-identity/issues/7)) ([e583960](https://github.com/cpecontainers/app-sample-device-identity/commit/e5839601d0c5770449d252b03898dad15712e228))
+
 ## [0.3.0](https://github.com/cpecontainers/app-sample-device-identity/compare/v0.2.0...v0.3.0) (2026-12-16)
 
 
